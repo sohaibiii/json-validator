@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>JSON Formatter • Validate • Minify • Viewer</title>
+  <style>
+    /* --- THEME TOKENS ---------------------------------------------------- */
+    :root{
+      /* LIGHT (default) */
+      --bg:#f6f8fb; --panel:#ffffff; --muted:#5b6b7b; --text:#0b1220; --accent:#2563eb;
+      --ok:#16a34a; --warn:#b45309; --err:#dc2626; --border:#d7dee7; --btn:#eef2f7; --btn-h:#e6ebf2;
+      --shadow:0 10px 30px rgba(11,18,32,.08);
+    }
+    html[data-theme="dark"]{
+      --bg:#0b0f14; --panel:#0f1620; --muted:#9fb0c0; --text:#e6edf3; --accent:#7cc4ff;
+      --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --border:#203040; --btn:#162232; --btn-h:#1b2a3d;
+      --shadow:0 10px 30px rgba(0,0,0,.25);
+    }
+
+    /* --- BASE ------------------------------------------------------------ */
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,Segoe UI,Roboto,Inter,Ubuntu,Arial,sans-serif}
+    header{position:sticky;top:0;z-index:5;background:color-mix(in srgb, var(--bg) 85%, transparent);backdrop-filter:saturate(1.2) blur(12px);border-bottom:1px solid var(--border)}
+    .wrap{max-width:1200px;margin:0 auto;padding:12px 16px}
+    .brand{display:flex;gap:12px;align-items:center}
+    .logo{width:28px;height:28px;border-radius:8px;background:conic-gradient(from 210deg at 50% 50%, #7cc4ff, #22d3ee, #22c55e);box-shadow:inset 0 0 20px rgba(255,255,255,.15)}
+    .title{font-size:18px;font-weight:800;letter-spacing:.2px}
+    .subtitle{color:var(--muted);font-size:12px}
+
+    .toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+    button, select, .switch{height:40px;border:1px solid var(--border);background:var(--btn);color:var(--text);padding:0 14px;border-radius:12px;cursor:pointer;box-shadow:var(--shadow);display:inline-flex;align-items:center;gap:8px}
+    button:hover, select:hover{background:var(--btn-h)}
+    button.primary{border-color:color-mix(in srgb, var(--accent) 45%, var(--border));background:color-mix(in srgb, var(--accent) 12%, var(--btn))}
+    button.success{border-color:color-mix(in srgb, var(--ok) 45%, var(--border));background:color-mix(in srgb, var(--ok) 10%, var(--btn))}
+    button.warning{border-color:color-mix(in srgb, var(--warn) 45%, var(--border));background:color-mix(in srgb, var(--warn) 10%, var(--btn))}
+    .switch{padding:0 12px}
+    .switch input{accent-color:var(--accent);margin-right:6px}
+
+    .app{max-width:1200px;margin:18px auto;padding:0 16px}
+    .panes{display:grid;grid-template-columns:1fr 12px 1fr;gap:12px;align-items:stretch}
+    .pane{background:var(--panel);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:420px}
+    .pane header{position:relative;background:none;border-bottom:1px solid var(--border)}
+    .pane header .wrap{padding:12px 14px;display:flex;justify-content:space-between;align-items:center}
+    .pane h3{margin:0;font-size:14px;letter-spacing:.3px;color:var(--muted)}
+    .pane .actions{display:flex;gap:8px}
+
+    textarea, pre.code{flex:1 1 auto;margin:0;padding:16px 16px 20px 16px;background:transparent;color:var(--text);border:0;resize:none;font:16px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;outline:none}
+    textarea{min-height:520px}
+    pre.code{white-space:pre;overflow:auto;border-radius:0 0 16px 16px}
+
+    .gutter{background:linear-gradient(180deg, color-mix(in srgb, var(--panel) 85%, var(--bg)), color-mix(in srgb, var(--panel) 70%, var(--bg)));border:1px solid var(--border);border-radius:12px;cursor:col-resize}
+
+    .status{margin-top:12px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:color-mix(in srgb, var(--panel) 85%, var(--bg));display:flex;justify-content:space-between;align-items:center;gap:12px}
+    .badge{padding:6px 12px;border-radius:999px;border:1px solid var(--border);font-size:12px}
+    .ok{color:var(--ok);border-color:color-mix(in srgb, var(--ok) 55%, var(--border));background:color-mix(in srgb, var(--ok) 12%, var(--bg))}
+    .err{color:var(--err);border-color:color-mix(in srgb, var(--err) 55%, var(--border));background:color-mix(in srgb, var(--err) 12%, var(--bg))}
+    .warn{color:var(--warn);border-color:color-mix(in srgb, var(--warn) 55%, var(--border));background:color-mix(in srgb, var(--warn) 12%, var(--bg))}
+    .muted{color:var(--muted)}
+
+    .tree{padding:16px;overflow:auto}
+    details{padding-left:12px}
+    details[open]>summary{opacity:.95}
+    summary{cursor:pointer;list-style:none}
+    summary::-webkit-details-marker{display:none}
+    .k{color:color-mix(in srgb, var(--accent) 70%, var(--text))}
+    .str{color:color-mix(in srgb, var(--ok) 70%, var(--text))}
+    .num{color:#e11d48}
+    .bool{color:#b45309}
+    .null{color:#7c3aed}
+
+    .footer{max-width:1200px;margin:18px auto 40px;padding:0 16px;color:var(--muted);font-size:12px}
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .row input[type="file"]{display:none}
+    .row label.file{height:40px;display:inline-flex;align-items:center;gap:8px;padding:0 14px;border:1px solid var(--border);background:var(--btn);border-radius:12px;cursor:pointer}
+
+    .error-line{position:relative}
+    .error-underline{position:absolute;left:0;right:0;height:2px;background:var(--err)}
+
+    @media (max-width: 900px){
+      .panes{grid-template-columns:1fr;gap:10px}
+      .gutter{display:none}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <div class="title">JSON Formatter & Validator</div>
+          <div class="subtitle">Format • Validate • Minify • Tree View • Sort Keys • Copy/Download • Error pinpoint</div>
+        </div>
+      </div>
+      <div class="toolbar" role="toolbar" aria-label="Main actions">
+        <button class="primary" id="btnFormat" title="Pretty-print (Ctrl/Cmd+Enter)">Format</button>
+        <button id="btnMinify" title="Minify JSON (Ctrl/Cmd+M)">Minify</button>
+        <button id="btnValidate" title="Validate JSON (Ctrl/Cmd+Shift+V)">Validate</button>
+        <button id="btnCopyOut" title="Copy output JSON">Copy Output</button>
+        <button id="btnCopyIn" title="Copy input JSON">Copy Input</button>
+        <button id="btnClear" title="Clear input">Clear</button>
+        <label class="file" for="fileIn" title="Open .json file">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" opacity=".4"/><path d="M14 2v6h6"/></svg>
+          Open JSON
+        </label>
+        <input id="fileIn" type="file" accept="application/json,.json" />
+        <button id="btnDownload" title="Download output as .json">Download</button>
+        <button id="btnPaste" title="Paste from clipboard">Paste</button>
+        <div class="switch" title="Deep-sort object keys">
+          <input type="checkbox" id="chkSort" /> <label for="chkSort">Sort keys</label>
+        </div>
+        <label class="switch" title="Indentation spaces">
+          <span style="margin-right:6px">Indent</span>
+          <select id="indent">
+            <option value="2">2</option>
+            <option value="4" selected>4</option>
+            <option value="8">8</option>
+          </select>
+        </label>
+        <div class="switch" title="Toggle light/dark theme">
+          <input type="checkbox" id="themeToggle" /> <label for="themeToggle">Dark</label>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="app">
+    <div class="panes" id="panes">
+      <section class="pane" aria-label="Input JSON">
+        <header><div class="wrap"><h3>Input</h3><div class="actions muted">Type or paste JSON on the left; see formatted result and tree on the right.</div></div></header>
+        <textarea id="input" spellcheck="false" placeholder='{"hello":"world"}' aria-label="JSON input"></textarea>
+      </section>
+      <div class="gutter" title="Drag to resize" id="gutter" aria-hidden="true"></div>
+      <section class="pane" aria-label="Output JSON">
+        <header><div class="wrap"><h3>Output</h3><div class="actions"><span class="badge" id="statusBadge">Idle</span></div></div></header>
+        <pre id="output" class="code" aria-live="polite" aria-label="Formatted JSON output"></pre>
+      </section>
+    </div>
+
+    <div class="status" id="status">
+      <div>
+        <strong>Status:</strong>
+        <span class="muted" id="statusText">Waiting for input…</span>
+      </div>
+      <div class="row">
+        <button id="btnToTree" title="Render as interactive tree">Tree View</button>
+        <button id="btnToText" title="Render as plain text">Plain Text</button>
+        <button id="btnSelectError" title="Jump to error position" style="display:none">Jump to Error</button>
+      </div>
+    </div>
+
+    <section class="pane" id="treePane" aria-label="Tree view" style="margin-top:12px;display:none">
+      <header><div class="wrap"><h3>Tree View</h3><div class="actions"><input id="search" placeholder="Search… (keys & values)" aria-label="Search in tree" style="height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--border);background:var(--btn);color:var(--text)"/></div></div></header>
+      <div class="tree" id="tree"></div>
+    </section>
+  </main>
+
+  <div class="footer">
+    Tips: <kbd>Ctrl/Cmd+Enter</kbd> to format • <kbd>Ctrl/Cmd+M</kbd> to minify • Validation shows exact error line/column when possible.
+  </div>
+
+<script>
+(function(){
+  const input = document.getElementById('input');
+  const output = document.getElementById('output');
+  const statusText = document.getElementById('statusText');
+  const statusBadge = document.getElementById('statusBadge');
+  const btnFormat = document.getElementById('btnFormat');
+  const btnMinify = document.getElementById('btnMinify');
+  const btnValidate = document.getElementById('btnValidate');
+  const btnCopyOut = document.getElementById('btnCopyOut');
+  const btnCopyIn = document.getElementById('btnCopyIn');
+  const btnClear = document.getElementById('btnClear');
+  const btnDownload = document.getElementById('btnDownload');
+  const btnPaste = document.getElementById('btnPaste');
+  const fileIn = document.getElementById('fileIn');
+  const chkSort = document.getElementById('chkSort');
+  const indentSel = document.getElementById('indent');
+  const btnSelectError = document.getElementById('btnSelectError');
+  const treePane = document.getElementById('treePane');
+  const treeEl = document.getElementById('tree');
+  const btnToTree = document.getElementById('btnToTree');
+  const btnToText = document.getElementById('btnToText');
+  const search = document.getElementById('search');
+  const themeToggle = document.getElementById('themeToggle');
+
+  let lastErrorIndex = null;
+  let lastJSON = null;
+
+  // THEME: default light, remember preference
+  const savedTheme = localStorage.getItem('jsonToolTheme');
+  if(savedTheme){ document.documentElement.setAttribute('data-theme', savedTheme); themeToggle.checked = savedTheme==='dark'; }
+  themeToggle.addEventListener('change', ()=>{
+    const mode = themeToggle.checked ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', mode);
+    localStorage.setItem('jsonToolTheme', mode);
+  });
+
+  // Resizable panes
+  const gutter = document.getElementById('gutter');
+  const panes = document.getElementById('panes');
+  let dragging = false;
+  gutter.addEventListener('mousedown', ()=>{dragging=true;document.body.style.userSelect='none'});
+  window.addEventListener('mouseup', ()=>{dragging=false;document.body.style.userSelect=''});
+  window.addEventListener('mousemove', e=>{
+    if(!dragging) return;
+    const rect = panes.getBoundingClientRect();
+    let x = e.clientX - rect.left;
+    x = Math.max(220, Math.min(rect.width-220, x));
+    const left = x / rect.width * 100;
+    panes.style.gridTemplateColumns = left+'% 12px ' + (100-left) + '%';
+  });
+
+  function setStatus(text, type='muted'){
+    statusText.textContent = text;
+    statusBadge.className = 'badge ' + (type==='ok'?'ok':type==='err'?'err':type==='warn'?'warn':'');
+    statusBadge.textContent = type==='ok'?'Valid JSON': type==='err'?'Error': type==='warn'?'Warning':'Idle';
+  }
+
+  function deepSort(obj){
+    if(Array.isArray(obj)) return obj.map(deepSort);
+    if(obj && typeof obj === 'object'){
+      const out = {};
+      Object.keys(obj).sort((a,b)=>a.localeCompare(b)).forEach(k=>{out[k]=deepSort(obj[k])});
+      return out;
+    }
+    return obj;
+  }
+
+  function parseWithErrorInfo(text){
+    try{
+      const obj = JSON.parse(text);
+      return { ok:true, value:obj };
+    }catch(e){
+      let idx = null, line = null, col = null;
+      const m = /position\s(\d+)/i.exec(e.message);
+      if(m){
+        idx = Number(m[1]);
+        const upto = text.slice(0, idx);
+        const lines = upto.split(/\n/);
+        line = lines.length; // 1-based
+        col = lines[lines.length-1].length + 1; // 1-based
+      }
+      return { ok:false, error:e, index:idx, line, col };
+    }
+  }
+
+  function highlightError(){
+    if(lastErrorIndex==null) return;
+    input.focus();
+    input.setSelectionRange(lastErrorIndex, lastErrorIndex+1);
+  }
+
+  function renderTree(node){
+    treeEl.innerHTML = '';
+    const root = buildNode(node, 'root');
+    treeEl.appendChild(root);
+  }
+
+  function buildNode(value, key){
+    const container = document.createElement('div');
+    if(value && typeof value === 'object'){
+      const isArray = Array.isArray(value);
+      const summary = document.createElement('summary');
+      summary.innerHTML = `<span class="k">${escapeHtml(key)}</span>: <em class="muted">${isArray?'Array['+value.length+']':'Object'}</em>`;
+      const details = document.createElement('details');
+      details.open = true;
+      details.appendChild(summary);
+      container.appendChild(details);
+      const entries = isArray ? value.map((v,i)=>[String(i), v]) : Object.entries(value);
+      const block = document.createElement('div');
+      entries.forEach(([k,v])=>{ block.appendChild(buildNode(v,k)); });
+      details.appendChild(block);
+      return container;
+    }
+    const line = document.createElement('div');
+    const spanK = document.createElement('span');
+    spanK.className = 'k';
+    spanK.textContent = key;
+    const sep = document.createTextNode(': ');
+    const spanV = document.createElement('span');
+    if(typeof value === 'string'){ spanV.className = 'str'; spanV.textContent = '"'+value+'"'; }
+    else if(typeof value === 'number'){ spanV.className = 'num'; spanV.textContent = String(value); }
+    else if(typeof value === 'boolean'){ spanV.className = 'bool'; spanV.textContent = String(value); }
+    else if(value === null){ spanV.className = 'null'; spanV.textContent = 'null'; }
+    else { spanV.textContent = String(value); }
+    line.append(spanK, sep, spanV);
+    container.appendChild(line);
+    return container;
+  }
+
+  function escapeHtml(s){ return String(s).replace(/[&<>\"]/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[m])) }
+
+  function applySearch(){
+    const q = search.value.trim().toLowerCase();
+    const items = treeEl.querySelectorAll('.k, .str, .num, .bool, .null');
+    items.forEach(el=>{ el.style.background = ''; el.style.outline = ''; });
+    if(!q) return;
+    items.forEach(el=>{
+      if(el.textContent.toLowerCase().includes(q)){
+        el.style.background = 'color-mix(in srgb, var(--accent) 18%, transparent)';
+        el.style.outline = '1px solid var(--accent)';
+      }
+    });
+  }
+
+  function formatAction(){
+    const text = input.value.trim();
+    if(!text){ setStatus('Nothing to format.', 'warn'); output.textContent = ''; return; }
+    const res = parseWithErrorInfo(text);
+    if(!res.ok){
+      lastErrorIndex = res.index ?? null;
+      setStatus(`Invalid JSON${res.line?` at line ${res.line}, col ${res.col}`:''}: ${res.error.message}`, 'err');
+      btnSelectError.style.display = lastErrorIndex!=null?'inline-flex':'none';
+      return;
+    }
+    lastJSON = chkSort.checked ? deepSort(res.value) : res.value;
+    const indent = Number(indentSel.value);
+    const pretty = JSON.stringify(lastJSON, null, indent);
+    output.textContent = pretty;
+    setStatus('Formatted successfully.', 'ok');
+    btnSelectError.style.display = 'none';
+  }
+
+  function minifyAction(){
+    const text = input.value.trim();
+    if(!text){ setStatus('Nothing to minify.', 'warn'); output.textContent = ''; return; }
+    const res = parseWithErrorInfo(text);
+    if(!res.ok){
+      lastErrorIndex = res.index ?? null;
+      setStatus(`Invalid JSON${res.line?` at line ${res.line}, col ${res.col}`:''}: ${res.error.message}`, 'err');
+      btnSelectError.style.display = lastErrorIndex!=null?'inline-flex':'none';
+      return;
+    }
+    lastJSON = chkSort.checked ? deepSort(res.value) : res.value;
+    const mini = JSON.stringify(lastJSON);
+    output.textContent = mini;
+    setStatus('Minified successfully.', 'ok');
+    btnSelectError.style.display = 'none';
+  }
+
+  function validateAction(){
+    const text = input.value.trim();
+    if(!text){ setStatus('Input is empty.', 'warn'); return; }
+    const res = parseWithErrorInfo(text);
+    if(!res.ok){
+      lastErrorIndex = res.index ?? null;
+      setStatus(`Invalid JSON${res.line?` at line ${res.line}, col ${res.col}`:''}: ${res.error.message}`, 'err');
+      btnSelectError.style.display = lastErrorIndex!=null?'inline-flex':'none';
+      return;
+    }
+    lastJSON = res.value;
+    setStatus('JSON is valid.', 'ok');
+    btnSelectError.style.display = 'none';
+  }
+
+  function toTree(){
+    const text = output.textContent.trim() || input.value.trim();
+    if(!text){ setStatus('Nothing to display as tree.', 'warn'); return; }
+    const res = parseWithErrorInfo(text);
+    if(!res.ok){ setStatus('Output is not valid JSON. Try Format first.', 'warn'); return; }
+    lastJSON = res.value;
+    treePane.style.display = '';
+    renderTree(lastJSON);
+    applySearch();
+  }
+
+  function toText(){ treePane.style.display='none'; }
+
+  // Wire up actions
+  btnFormat.addEventListener('click', formatAction);
+  btnMinify.addEventListener('click', minifyAction);
+  btnValidate.addEventListener('click', validateAction);
+  btnToTree.addEventListener('click', toTree);
+  btnToText.addEventListener('click', toText);
+  btnSelectError.addEventListener('click', highlightError);
+
+  btnCopyOut.addEventListener('click', async()=>{
+    const text = output.textContent;
+    if(!text){ setStatus('Nothing to copy from output.', 'warn'); return; }
+    try{ await navigator.clipboard.writeText(text); setStatus('Output copied to clipboard.','ok'); }catch{ setStatus('Copy failed. Select and copy manually.','warn'); }
+  });
+  btnCopyIn.addEventListener('click', async()=>{
+    const text = input.value;
+    if(!text){ setStatus('Nothing to copy from input.', 'warn'); return; }
+    try{ await navigator.clipboard.writeText(text); setStatus('Input copied to clipboard.','ok'); }catch{ setStatus('Copy failed. Select and copy manually.','warn'); }
+  });
+  btnClear.addEventListener('click', ()=>{ input.value=''; output.textContent=''; setStatus('Cleared.'); lastErrorIndex=null; });
+  btnDownload.addEventListener('click', ()=>{
+    const text = output.textContent || input.value;
+    if(!text){ setStatus('Nothing to download.', 'warn'); return; }
+    const blob = new Blob([text], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'data.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setStatus('Downloaded JSON.','ok');
+  });
+  btnPaste.addEventListener('click', async()=>{
+    try{ const t = await navigator.clipboard.readText(); input.value = t; setStatus('Pasted from clipboard.','ok'); }
+    catch{ setStatus('Paste failed (needs HTTPS permission).','warn'); }
+  });
+
+  fileIn.addEventListener('change', async (e)=>{
+    const f = e.target.files[0]; if(!f) return;
+    const text = await f.text(); input.value = text; setStatus(`Loaded file: ${f.name}`,'ok');
+  });
+
+  // Live validation debounce
+  let tmr = null;
+  input.addEventListener('input', ()=>{
+    clearTimeout(tmr);
+    tmr = setTimeout(()=>{
+      const tex = input.value.trim();
+      if(!tex){ setStatus('Waiting for input…'); lastErrorIndex=null; btnSelectError.style.display='none'; return; }
+      const res = parseWithErrorInfo(tex);
+      if(res.ok){ setStatus('JSON looks valid.','ok'); lastJSON=res.value; btnSelectError.style.display='none'; }
+      else{ lastErrorIndex = res.index ?? null; setStatus(`Invalid JSON${res.line?` at line ${res.line}, col ${res.col}`:''}: ${res.error.message}`, 'err'); btnSelectError.style.display = lastErrorIndex!=null?'inline-flex':'none'; }
+    }, 250);
+  });
+
+  search.addEventListener('input', applySearch);
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e)=>{
+    const mod = e.ctrlKey || e.metaKey;
+    if(mod && e.key==='Enter'){ e.preventDefault(); formatAction(); }
+    if(mod && (e.key==='m' || e.key==='M')){ e.preventDefault(); minifyAction(); }
+    if(mod && e.shiftKey && (e.key==='v' || e.key==='V')){ e.preventDefault(); validateAction(); }
+  });
+
+  // Seed sample
+  input.value = '{\n  "name": "JSON Tool",\n  "theme": "light/dark",\n  "features": ["format","validate","minify","tree"],\n  "ok": true,\n  "count": 3\n}';
+  setStatus('Sample loaded. Press Format to begin.');
+})();
+</script>
+</body>
+</html>
